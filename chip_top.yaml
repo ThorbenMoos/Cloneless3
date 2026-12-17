@@ -1,0 +1,961 @@
+meta:
+  version: 3
+  flow: Chip
+  substituting_steps:
+
+    # Render the layout after sealring insertion
+    KLayout.Render: null
+    +KLayout.SealRing: KLayout.Render
+
+    # Disable KLayout DRC
+    KLayout.DRC: null
+    Checker.KLayoutDRC: null
+
+    # Disable KLayout antenna check
+    KLayout.Antenna: null
+    Checker.KLayoutAntenna: null
+
+    # Disable KLayout density check
+    KLayout.Density: null
+    Checker.KLayoutDensity: null
+
+    # Save time during development
+    # Enable for sign-off
+    #OpenROAD.IRDropReport: null
+    Magic.DRC: null
+    Checker.MagicDRC: null
+    #KLayout.XOR: null
+    #Netgen.LVS: null
+    #Checker.LVS: null
+
+DESIGN_NAME: chip_top
+VERILOG_FILES:
+- dir::chip_top.sv
+- dir::Cloneless_synth.v
+
+# Verilator lint of the netlist does not finish in reasonable time
+RUN_LINTER: false
+
+# Enable plugin for better SystemVerilog support
+# USE_SLANG: True
+# SLANG_ARGUMENTS: ['--keep-hierarchy']
+
+# Slightly smaller file sizes
+PRIMARY_GDSII_STREAMOUT_TOOL: klayout
+
+# SDC files
+PNR_SDC_FILE: dir::chip_top.sdc
+SIGNOFF_SDC_FILE: dir::chip_top.sdc
+FALLBACK_SDC: dir::chip_top.sdc
+
+# Power / ground nets
+VDD_NETS:
+- VDD
+GND_NETS:
+- VSS
+VERILOG_POWER_DEFINE: "USE_POWER_PINS"
+
+# Cloneless_synth.v has no power connections to the
+# TRNG and PUF macros, so they are connected to the grid here
+PDN_MACRO_CONNECTIONS:
+- "toplevel.wots_psh_d2_ipm_r2_controller.estrng.*.trng_inst.(ro1|ro2|tdc) VDD VSS VDD VSS"
+- "toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.*.ro VDD VSS VDD VSS"
+
+# We need to add gf180mcu_fd_io__bi_24t
+# due to the unused Y output for output only pads
+IGNORE_DISCONNECTED_MODULES:
+- gf180mcu_fd_io__bi_24t
+- gf180mcu_ws_ip__qrcode_id
+- gf180mcu_ws_ip__shuttle_id
+- gf180mcu_ws_ip__project_id
+- gf180mcu_ws_ip__logo
+- gf180mcu_ws_ip__marker
+
+# Clock
+CLOCK_PORT: clk_PAD
+CLOCK_NET: clk_pad/Y
+CLOCK_PERIOD: 250 # 4 MHz
+
+# Fix hold violations
+PL_RESIZER_HOLD_SLACK_MARGIN: 0.35
+PL_RESIZER_ALLOW_SETUP_VIOS: True
+GRT_RESIZER_HOLD_SLACK_MARGIN: 0.3
+
+HOLD_VIOLATION_CORNERS:
+- "min_ss_125C_4v50"
+- "min_tt_025C_5v00"
+- "min_ff_n40C_5v50"
+- "nom_ss_125C_4v50"
+- "nom_tt_025C_5v00"
+- "nom_ff_n40C_5v50"
+- "max_ss_125C_4v50"
+- "max_tt_025C_5v00"
+- "max_ff_n40C_5v50"
+
+SETUP_VIOLATION_CORNERS:
+- "min_ss_125C_4v50"
+- "min_tt_025C_5v00"
+- "min_ff_n40C_5v50"
+- "nom_tt_025C_5v00"
+- "nom_ff_n40C_5v50"
+- "max_tt_025C_5v00"
+- "max_ff_n40C_5v50"
+
+# Increase for more logic
+# on your die
+PL_TARGET_DENSITY_PCT: 65
+GRT_ALLOW_CONGESTION: true
+
+# Allow a larger Y displacement
+PL_MAX_DISPLACEMENT_Y: 200
+
+# Fix antenna violations after DRT
+DRT_ANTENNA_REPAIR_ITERS: 20
+DRT_ANTENNA_REPAIR_MARGIN: 20 # %
+
+# PDN
+PDN_CFG: dir::pdn_cfg.tcl
+PDN_ENABLE_PINS: False
+
+# PDN - Straps
+PDN_VWIDTH: 5
+PDN_HWIDTH: 5
+PDN_VSPACING: 1
+PDN_HSPACING: 1
+PDN_VPITCH: 75
+PDN_HPITCH: 75
+
+# PDN - Core ring
+PDN_CORE_RING: True
+# Maximum metal width without slotting: 30um
+PDN_CORE_RING_VWIDTH: 25
+PDN_CORE_RING_HWIDTH: 25
+PDN_CORE_RING_CONNECT_TO_PADS: True
+PDN_CORE_VERTICAL_LAYER: Metal4
+PDN_CORE_HORIZONTAL_LAYER: Metal3
+PDN_CORE_RING_CONNECT_TO_PAD_LAYERS: [Metal2]
+
+# Do not error on magic DRC violations
+# Note: Passing magic DRC is not required for the submission.
+# However, it is recommended to fix or carefully review all violations.
+ERROR_ON_MAGIC_DRC: False
+
+# Prevent false positive DRC errors in I/O cells
+MAGIC_GDS_FLATGLOB:
+# For contacts
+- "*_CDNS_*"
+# Foundry provided SRAMs
+- "*$$*"
+- "M1_N*"
+- "M1_P*"
+- "M2_M1*"
+- "M3_M2*"
+- "nmos_5p0*"
+- "nmos_1p2*"
+- "pmos_5p0*"
+- "pmos_1p2*"
+- "via1_*"
+- "ypass_gate*"
+- "G_ring_*"
+# These additional cells must be flattened to get rid of 3.3V devices
+# (DUALGATE drawn into high-level cells)
+- "dcap_103*"
+- "din_*"
+- "mux821_*"
+- "rdummy_*"
+- "pmoscap_*"
+- "xdec_*"
+- "ypredec*"
+- "xpredec*"
+- "prexdec_*"
+- "xdec8_*"
+- "xdec16_*"
+- "xdec32_*"
+- "sa_*"
+
+# Floorplanning (wafer.space 1x1 slot)
+FP_SIZING: absolute
+# 3880umx5070um including 26um
+# for the sealring on all sides
+DIE_AREA: [0, 0, 3932, 5122]
+CORE_AREA: [442, 442, 3490, 4680]
+
+# Specify the pad instances for the padring
+PAD_SOUTH: [
+    clk_pad,                    # clk_pad (in_s)
+    rst_pad,                    # rst_n_pad (in_c)
+
+    "data_out\\[0\\].pad",      # bidir[0]
+    "data_out\\[1\\].pad",      # bidir[1]
+    "data_out\\[2\\].pad",      # bidir[2]
+    "data_out\\[3\\].pad",      # bidir[3]
+    "data_out\\[4\\].pad",      # bidir[4]
+    "data_out\\[5\\].pad",      # bidir[5]
+
+    "dvss_pads\\[0\\].pad", # I/O domain
+
+    "data_out\\[6\\].pad",      # bidir[6]
+    "data_out\\[7\\].pad",      # bidir[7]
+    "data_out\\[8\\].pad",      # bidir[8]
+    "data_out\\[9\\].pad",      # bidir[9]
+    "data_out\\[10\\].pad",     # bidir[10]
+    "data_out\\[11\\].pad",     # bidir[11]
+    "data_out\\[12\\].pad",     # bidir[12]
+    "data_out\\[13\\].pad"      # bidir[13]
+]
+
+PAD_EAST: [
+    "dvdd_pads\\[0\\].pad", # I/O domain
+    "dvss_pads\\[1\\].pad", # I/O domain
+
+    "data_out\\[14\\].pad",     # bidir[14]
+    "data_out\\[15\\].pad",     # bidir[15]
+    "data_out\\[16\\].pad",     # bidir[16]
+    "data_out\\[17\\].pad",     # bidir[17]
+    "data_out\\[18\\].pad",     # bidir[18]
+    "data_out\\[19\\].pad",     # bidir[19]
+
+    "dvdd_pads\\[1\\].pad", # I/O domain
+    "dvss_pads\\[2\\].pad", # I/O domain
+
+    "data_out\\[20\\].pad",     # bidir[20]
+    "data_out\\[21\\].pad",     # bidir[21]
+    "data_out\\[22\\].pad",     # bidir[22]
+    "data_out\\[23\\].pad",     # bidir[23]
+    "data_out\\[24\\].pad",     # bidir[24]
+    "data_out\\[25\\].pad",     # bidir[25]
+
+    "vss_pads\\[0\\].pad", # core domain
+    "vdd_pads\\[0\\].pad", # core domain
+    "dvss_pads\\[3\\].pad", # I/O domain
+    "dvdd_pads\\[2\\].pad", # I/O domain
+]
+
+PAD_NORTH: [
+    analog_pad,                 # analog[1] (asig_5p0, unused)
+    trigger_pad,                # analog[0] -> bi_24t
+    "data_in\\[12\\].pad",      # bidir[39] -> in_c
+    "data_in\\[13\\].pad",      # bidir[38] -> in_c
+    "data_in\\[14\\].pad",      # bidir[37] -> in_c
+    "data_in\\[15\\].pad",      # bidir[36] -> in_c
+    "address\\[0\\].pad",       # bidir[35] -> in_c
+    "address\\[1\\].pad",       # bidir[34] -> in_c
+
+    "dvss_pads\\[4\\].pad", # I/O domain
+
+    "address\\[2\\].pad",       # bidir[33] -> in_c
+    read_pad,                   # bidir[32] -> in_c
+    write_pad,                  # bidir[31] -> in_c
+    "data_out\\[30\\].pad",     # bidir[30]
+    "data_out\\[29\\].pad",     # bidir[29]
+    "data_out\\[28\\].pad",     # bidir[28]
+    "data_out\\[27\\].pad",     # bidir[27]
+    "data_out\\[26\\].pad"      # bidir[26]
+]
+
+
+PAD_WEST: [
+    "dvdd_pads\\[5\\].pad", # I/O domain
+    "dvss_pads\\[7\\].pad", # I/O domain
+    "vdd_pads\\[1\\].pad", # core domain
+    "vss_pads\\[1\\].pad", # core domain
+
+    "data_in\\[11\\].pad",      # inputs[11]
+    "data_in\\[10\\].pad",      # inputs[10]
+    "data_in\\[9\\].pad",       # inputs[9]
+    "data_in\\[8\\].pad",       # inputs[8]
+    "data_in\\[7\\].pad",       # inputs[7]
+    "data_in\\[6\\].pad",       # inputs[6]
+
+    "dvdd_pads\\[4\\].pad", # I/O domain
+    "dvss_pads\\[6\\].pad", # I/O domain
+
+    "data_in\\[5\\].pad",       # inputs[5]
+    "data_in\\[4\\].pad",       # inputs[4]
+    "data_in\\[3\\].pad",       # inputs[3]
+    "data_in\\[2\\].pad",       # inputs[2]
+
+    "dvdd_pads\\[3\\].pad", # I/O domain
+    "dvss_pads\\[5\\].pad", # I/O domain
+
+    "data_in\\[1\\].pad",       # inputs[1]
+    "data_in\\[0\\].pad"        # inputs[0]
+]
+
+# Since we cannot meet the minimum density limit on Metal2,
+# ignore active metal on previous and subsequent layers
+# (DM.5_DM.7 and DM.4_DM.6). Dummy metal is moved to active
+# metal during the precheck.
+KLAYOUT_FILLER_OPTIONS:
+  Metal2_ignore_active: true
+
+# Because we have multiple power pads for one power domain
+MAGIC_EXT_UNIQUE: notopports
+
+# Image render settings
+KLAYOUT_RENDER_RESOLUTION: 2048
+KLAYOUT_RENDER_OVERSAMPLING: 3
+KLAYOUT_PROPERTIES: dir::gf180mcu_render.lyp
+
+# DRC settings
+# A high number of workers increases RAM usage,
+# but can significantly improve the performance.
+# workers * threads should equal the available
+# hardware threads for a best possible utilization.
+
+KLAYOUT_DRC_THREADS: 1
+
+# Giving "max" equals max hardware threads
+KLAYOUT_DRC_OPTIONS:
+  decks: "all,-antenna,-density,-cup" # disable CUP for now
+  variant: ref::$PDK
+  workers: max
+
+KLAYOUT_DENSITY_OPTIONS:
+  decks: "density"
+  variant: ref::$PDK
+  workers: max
+
+KLAYOUT_ANTENNA_OPTIONS:
+  decks: "antenna"
+  variant: ref::$PDK
+  workers: max
+
+MACROS:
+  # required: will be replaced with actual content
+  gf180mcu_ws_ip__qrcode_id:
+    gds:
+      - dir::macros/gf180mcu_ws_ip__qrcode_id/gds/gf180mcu_ws_ip__qrcode_id.gds
+    lef:
+      - dir::macros/gf180mcu_ws_ip__qrcode_id/lef/gf180mcu_ws_ip__qrcode_id.lef
+    vh:
+      - dir::macros/gf180mcu_ws_ip__qrcode_id/vh/gf180mcu_ws_ip__qrcode_id.v
+    lib:
+      "*":
+        - dir::macros/gf180mcu_ws_ip__qrcode_id/lib/gf180mcu_ws_ip__qrcode_id.lib
+    instances:
+      qrcode_id:
+        location: [26, 26]
+        orientation: N
+
+  # required: will be replaced with actual content
+  gf180mcu_ws_ip__shuttle_id:
+    gds:
+      - dir::macros/gf180mcu_ws_ip__shuttle_id/gds/gf180mcu_ws_ip__shuttle_id.gds
+    lef:
+      - dir::macros/gf180mcu_ws_ip__shuttle_id/lef/gf180mcu_ws_ip__shuttle_id.lef
+    vh:
+      - dir::macros/gf180mcu_ws_ip__shuttle_id/vh/gf180mcu_ws_ip__shuttle_id.v
+    lib:
+      "*":
+        - dir::macros/gf180mcu_ws_ip__shuttle_id/lib/gf180mcu_ws_ip__shuttle_id.lib
+    instances:
+      shuttle_id:
+        location: [26, 175.6]
+        orientation: E
+
+  # required: will be replaced with actual content
+  gf180mcu_ws_ip__project_id:
+    gds:
+      - dir::macros/gf180mcu_ws_ip__project_id/gds/gf180mcu_ws_ip__project_id.gds
+    lef:
+      - dir::macros/gf180mcu_ws_ip__project_id/lef/gf180mcu_ws_ip__project_id.lef
+    vh:
+      - dir::macros/gf180mcu_ws_ip__project_id/vh/gf180mcu_ws_ip__project_id.v
+    lib:
+      "*":
+        - dir::macros/gf180mcu_ws_ip__project_id/lib/gf180mcu_ws_ip__project_id.lib
+    instances:
+      project_id:
+        location: [175.6, 26]
+        orientation: N
+
+  # required: top right corner marker
+  gf180mcu_ws_ip__marker:
+    gds:
+      - dir::macros/gf180mcu_ws_ip__marker/gds/gf180mcu_ws_ip__marker.gds
+    lef:
+      - dir::macros/gf180mcu_ws_ip__marker/lef/gf180mcu_ws_ip__marker.lef
+    vh:
+      - dir::macros/gf180mcu_ws_ip__marker/vh/gf180mcu_ws_ip__marker.v
+    lib:
+      "*":
+        - dir::macros/gf180mcu_ws_ip__marker/lib/gf180mcu_ws_ip__marker.lib
+    instances:
+      marker:
+        location: ["expr::($DIE_AREA[2] - (245 + 36))", "expr::($DIE_AREA[3] - (245 + 36))"]
+        orientation: N
+
+  gf180mcu_ws_ip__logo:
+    gds:
+      - dir::macros/gf180mcu_ws_ip__logo/gds/gf180mcu_ws_ip__logo.gds
+    lef:
+      - dir::macros/gf180mcu_ws_ip__logo/lef/gf180mcu_ws_ip__logo.lef
+    vh:
+      - dir::macros/gf180mcu_ws_ip__logo/vh/gf180mcu_ws_ip__logo.v
+    lib:
+      "*":
+        - dir::macros/gf180mcu_ws_ip__logo/lib/gf180mcu_ws_ip__logo.lib
+    instances:
+      wafer_space_logo:
+        location: [26, "expr::$DIE_AREA[3] - 169.25"]
+        orientation: N
+
+  # RO-PUFs:
+  ringoscillator_47:
+    gds:
+      - dir::macros/ringoscillator_47/runs/RUN_*/final/gds/ringoscillator_47.gds
+    lef:
+      - dir::macros/ringoscillator_47/runs/RUN_*/final/lef/ringoscillator_47.lef
+    pnl:
+      - dir::macros/ringoscillator_47/runs/RUN_*/final/pnl/ringoscillator_47.pnl.v
+    nl:
+      - dir::macros/ringoscillator_47/runs/RUN_*/final/nl/ringoscillator_47.nl.v
+    spef:
+      "min_*":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/spef/min/ringoscillator_47.min.spef
+      "nom_*":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/spef/nom/ringoscillator_47.nom.spef
+      "max_*":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/spef/max/ringoscillator_47.max.spef
+    lib:
+      "min_ss_125C_4v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/min_ss_125C_4v50/ringoscillator_47__min_ss_125C_4v50.lib
+      "min_tt_025C_5v00":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/min_tt_025C_5v00/ringoscillator_47__min_tt_025C_5v00.lib
+      "min_ff_n40C_5v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/min_ff_n40C_5v50/ringoscillator_47__min_ff_n40C_5v50.lib
+      "nom_ss_125C_4v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/nom_ss_125C_4v50/ringoscillator_47__nom_ss_125C_4v50.lib
+      "nom_tt_025C_5v00":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/nom_tt_025C_5v00/ringoscillator_47__nom_tt_025C_5v00.lib
+      "nom_ff_n40C_5v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/nom_ff_n40C_5v50/ringoscillator_47__nom_ff_n40C_5v50.lib
+      "max_ss_125C_4v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/max_ss_125C_4v50/ringoscillator_47__max_ss_125C_4v50.lib
+      "max_tt_025C_5v00":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/max_tt_025C_5v00/ringoscillator_47__max_tt_025C_5v00.lib
+      "max_ff_n40C_5v50":
+        - dir::macros/ringoscillator_47/runs/RUN_*/final/lib/max_ff_n40C_5v50/ringoscillator_47__max_ff_n40C_5v50.lib
+    instances:
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n1_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n2_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n3_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n4_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n5_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n6_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n7_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*52"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*48"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*44"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n8_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*40"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*2", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n9_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*3", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*5", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n10_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*6", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*8", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n11_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*9", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*11", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n12_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*12", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*14", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n13_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*15", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*17", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n14_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*18", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*20", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n15_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*21", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n1_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n1_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*50"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n2_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n2_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*46"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n3_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n3_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*42"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n4_cell.rocnt1.ro:
+        location: ["expr::510+75*23", "expr::510+75*38"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.ropuf1.ser_cells_n16_par_cells_n4_cell.rocnt2.ro:
+        location: ["expr::510+75*24", "expr::510+75*38"]
+        orientation: N
+
+  # ES-TRNGs:
+  ringoscillator_23:
+    gds:
+      - dir::macros/ringoscillator_23/runs/RUN_*/final/gds/ringoscillator_23.gds
+    lef:
+      - dir::macros/ringoscillator_23/runs/RUN_*/final/lef/ringoscillator_23.lef
+    pnl:
+      - dir::macros/ringoscillator_23/runs/RUN_*/final/pnl/ringoscillator_23.pnl.v
+    nl:
+      - dir::macros/ringoscillator_23/runs/RUN_*/final/nl/ringoscillator_23.nl.v
+    spef:
+      "min_*":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/spef/min/ringoscillator_23.min.spef
+      "nom_*":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/spef/nom/ringoscillator_23.nom.spef
+      "max_*":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/spef/max/ringoscillator_23.max.spef
+    lib:
+      "min_ss_125C_4v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/min_ss_125C_4v50/ringoscillator_23__min_ss_125C_4v50.lib
+      "min_tt_025C_5v00":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/min_tt_025C_5v00/ringoscillator_23__min_tt_025C_5v00.lib
+      "min_ff_n40C_5v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/min_ff_n40C_5v50/ringoscillator_23__min_ff_n40C_5v50.lib
+      "nom_ss_125C_4v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/nom_ss_125C_4v50/ringoscillator_23__nom_ss_125C_4v50.lib
+      "nom_tt_025C_5v00":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/nom_tt_025C_5v00/ringoscillator_23__nom_tt_025C_5v00.lib
+      "nom_ff_n40C_5v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/nom_ff_n40C_5v50/ringoscillator_23__nom_ff_n40C_5v50.lib
+      "max_ss_125C_4v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/max_ss_125C_4v50/ringoscillator_23__max_ss_125C_4v50.lib
+      "max_tt_025C_5v00":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/max_tt_025C_5v00/ringoscillator_23__max_tt_025C_5v00.lib
+      "max_ff_n40C_5v50":
+        - dir::macros/ringoscillator_23/runs/RUN_*/final/lib/max_ff_n40C_5v50/ringoscillator_23__max_ff_n40C_5v50.lib
+    instances:
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng1.trng_inst.ro1:
+        location: ["expr::510+75*2", "expr::510+75*35"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng2.trng_inst.ro1:
+        location: ["expr::510+75*24", "expr::510+75*35"]
+        orientation: N
+
+  ringoscillator_25:
+    gds:
+      - dir::macros/ringoscillator_25/runs/RUN_*/final/gds/ringoscillator_25.gds
+    lef:
+      - dir::macros/ringoscillator_25/runs/RUN_*/final/lef/ringoscillator_25.lef
+    pnl:
+      - dir::macros/ringoscillator_25/runs/RUN_*/final/pnl/ringoscillator_25.pnl.v
+    nl:
+      - dir::macros/ringoscillator_25/runs/RUN_*/final/nl/ringoscillator_25.nl.v
+    spef:
+      "min_*":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/spef/min/ringoscillator_25.min.spef
+      "nom_*":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/spef/nom/ringoscillator_25.nom.spef
+      "max_*":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/spef/max/ringoscillator_25.max.spef
+    lib:
+      "min_ss_125C_4v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/min_ss_125C_4v50/ringoscillator_25__min_ss_125C_4v50.lib
+      "min_tt_025C_5v00":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/min_tt_025C_5v00/ringoscillator_25__min_tt_025C_5v00.lib
+      "min_ff_n40C_5v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/min_ff_n40C_5v50/ringoscillator_25__min_ff_n40C_5v50.lib
+      "nom_ss_125C_4v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/nom_ss_125C_4v50/ringoscillator_25__nom_ss_125C_4v50.lib
+      "nom_tt_025C_5v00":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/nom_tt_025C_5v00/ringoscillator_25__nom_tt_025C_5v00.lib
+      "nom_ff_n40C_5v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/nom_ff_n40C_5v50/ringoscillator_25__nom_ff_n40C_5v50.lib
+      "max_ss_125C_4v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/max_ss_125C_4v50/ringoscillator_25__max_ss_125C_4v50.lib
+      "max_tt_025C_5v00":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/max_tt_025C_5v00/ringoscillator_25__max_tt_025C_5v00.lib
+      "max_ff_n40C_5v50":
+        - dir::macros/ringoscillator_25/runs/RUN_*/final/lib/max_ff_n40C_5v50/ringoscillator_25__max_ff_n40C_5v50.lib
+    instances:
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng1.trng_inst.ro2:
+        location: ["expr::510+75*3", "expr::510+75*34"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng2.trng_inst.ro2:
+        location: ["expr::510+75*25", "expr::510+75*34"]
+        orientation: N
+
+  tappeddelaychain:
+    gds:
+      - dir::macros/tappeddelaychain/runs/RUN_*/final/gds/tappeddelaychain.gds
+    lef:
+      - dir::macros/tappeddelaychain/runs/RUN_*/final/lef/tappeddelaychain.lef
+    pnl:
+      - dir::macros/tappeddelaychain/runs/RUN_*/final/pnl/tappeddelaychain.pnl.v
+    nl:
+      - dir::macros/tappeddelaychain/runs/RUN_*/final/nl/tappeddelaychain.nl.v
+    spef:
+      "min_*":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/spef/min/tappeddelaychain.min.spef
+      "nom_*":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/spef/nom/tappeddelaychain.nom.spef
+      "max_*":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/spef/max/tappeddelaychain.max.spef
+    lib:
+      "min_ss_125C_4v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/min_ss_125C_4v50/tappeddelaychain__min_ss_125C_4v50.lib
+      "min_tt_025C_5v00":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/min_tt_025C_5v00/tappeddelaychain__min_tt_025C_5v00.lib
+      "min_ff_n40C_5v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/min_ff_n40C_5v50/tappeddelaychain__min_ff_n40C_5v50.lib
+      "nom_ss_125C_4v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/nom_ss_125C_4v50/tappeddelaychain__nom_ss_125C_4v50.lib
+      "nom_tt_025C_5v00":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/nom_tt_025C_5v00/tappeddelaychain__nom_tt_025C_5v00.lib
+      "nom_ff_n40C_5v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/nom_ff_n40C_5v50/tappeddelaychain__nom_ff_n40C_5v50.lib
+      "max_ss_125C_4v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/max_ss_125C_4v50/tappeddelaychain__max_ss_125C_4v50.lib
+      "max_tt_025C_5v00":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/max_tt_025C_5v00/tappeddelaychain__max_tt_025C_5v00.lib
+      "max_ff_n40C_5v50":
+        - dir::macros/tappeddelaychain/runs/RUN_*/final/lib/max_ff_n40C_5v50/tappeddelaychain__max_ff_n40C_5v50.lib
+    instances:
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng1.trng_inst.tdc:
+        location: ["expr::510+75*2", "expr::510+75*34"]
+        orientation: N
+      toplevel.wots_psh_d2_ipm_r2_controller.estrng2.trng_inst.tdc:
+        location: ["expr::510+75*24", "expr::510+75*34"]
+        orientation: N
+
+# Halo size around macros while cutting rows.
+# Workaround for: https://github.com/The-OpenROAD-Project/OpenROAD/issues/8868
+FP_MACRO_HORIZONTAL_HALO: 5
+FP_MACRO_VERTICAL_HALO: 5
+FP_PDN_HORIZONTAL_HALO: 5
+FP_PDN_VERTICAL_HALO: 5
